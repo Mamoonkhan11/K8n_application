@@ -1,0 +1,11 @@
+apiVersion: v2
+name: wp-chart
+description: A Helm chart for deploying WordPress with MySQL, PVCs, Secrets, and NGINX Ingress
+type: application
+version: 0.2.1
+appVersion: "6-apache"
+keywords:
+  - wordpress
+  - mysql
+  - cms
+  - ingress

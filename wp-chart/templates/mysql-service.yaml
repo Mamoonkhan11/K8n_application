@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "wp-chart.resourceName" (dict "release" .Release.Name "suffix" "mysql-service") }}
+  labels:
+    {{- include "wp-chart.labels" . | nindent 4 }}
+    app.kubernetes.io/component: database
+    tier: mysql
+spec:
+  type: {{ .Values.mysql.service.type }}
+  ports:
+    - port: {{ .Values.mysql.service.port }}
+      targetPort: {{ .Values.mysql.service.targetPort }}
+      protocol: {{ .Values.mysql.service.protocol }}
+      name: mysql
+  selector:
+    {{- include "wp-chart.mysqlSelectorLabels" . | nindent 4 }}
