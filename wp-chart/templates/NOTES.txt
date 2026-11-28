@@ -1,0 +1,19 @@
+WordPress and MySQL have been deployed for release "{{ .Release.Name }}".
+
+{{- if .Values.ingress.enabled }}
+{{- $scheme := ternary "https" "http" (gt (len .Values.ingress.tls) 0) }}
+Access WordPress via Ingress ({{ default "default" .Values.ingress.className }}):
+  {{ $scheme }}://{{ default "<your-ingress-host>" .Values.ingress.host }}{{ .Values.ingress.path }}
+{{- else }}
+Port-forward to access WordPress locally:
+  kubectl port-forward svc/{{ include "wp-chart.resourceName" (dict "release" .Release.Name "suffix" "wordpress-service") }} 8080:{{ .Values.wordpress.service.port }} -n {{ .Release.Namespace }}
+Then open http://localhost:8080
+{{- end }}
+
+Verify the deployment with:
+  kubectl get all -n {{ .Release.Namespace }} -l app.kubernetes.io/instance={{ .Release.Name }}
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+{{- if and (not .Values.database.existingSecret) (eq .Values.database.password "ChangeMeWpPassword!") }}
+
+WARNING: Default database passwords from values.yaml are in use. Override database.rootPassword and database.password (or set database.existingSecret) before production use.
+{{- end }}

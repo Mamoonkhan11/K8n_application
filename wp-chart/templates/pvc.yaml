@@ -1,0 +1,57 @@
+{{- if .Values.mysql.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "wp-chart.resourceName" (dict "release" .Release.Name "suffix" "mysql-pvc") }}
+  labels:
+    {{- include "wp-chart.labels" . | nindent 4 }}
+    app.kubernetes.io/component: database
+    tier: mysql
+  {{- with .Values.mysql.persistence.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  accessModes:
+    - {{ .Values.mysql.persistence.accessMode }}
+  {{- if .Values.mysql.persistence.storageClassName }}
+  {{- if eq .Values.mysql.persistence.storageClassName "-" }}
+  storageClassName: ""
+  {{- else }}
+  storageClassName: {{ .Values.mysql.persistence.storageClassName | quote }}
+  {{- end }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.mysql.persistence.size }}
+{{- end }}
+{{- if and .Values.mysql.persistence.enabled .Values.wordpress.persistence.enabled }}
+---
+{{- end }}
+{{- if .Values.wordpress.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "wp-chart.resourceName" (dict "release" .Release.Name "suffix" "wordpress-pvc") }}
+  labels:
+    {{- include "wp-chart.labels" . | nindent 4 }}
+    app.kubernetes.io/component: frontend
+    tier: frontend
+  {{- with .Values.wordpress.persistence.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  accessModes:
+    - {{ .Values.wordpress.persistence.accessMode }}
+  {{- if .Values.wordpress.persistence.storageClassName }}
+  {{- if eq .Values.wordpress.persistence.storageClassName "-" }}
+  storageClassName: ""
+  {{- else }}
+  storageClassName: {{ .Values.wordpress.persistence.storageClassName | quote }}
+  {{- end }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.wordpress.persistence.size }}
+{{- end }}

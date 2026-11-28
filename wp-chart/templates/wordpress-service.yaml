@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "wp-chart.resourceName" (dict "release" .Release.Name "suffix" "wordpress-service") }}
+  labels:
+    {{- include "wp-chart.labels" . | nindent 4 }}
+    app.kubernetes.io/component: frontend
+    tier: frontend
+spec:
+  type: {{ .Values.wordpress.service.type }}
+  ports:
+    - port: {{ .Values.wordpress.service.port }}
+      targetPort: {{ .Values.wordpress.service.targetPort }}
+      protocol: {{ .Values.wordpress.service.protocol }}
+      name: http
+  selector:
+    {{- include "wp-chart.wordpressSelectorLabels" . | nindent 4 }}

@@ -1,0 +1,154 @@
+# Optional overrides for chart name
+nameOverride: ""
+
+# ServiceAccount shared by chart workloads (API token mounting disabled by default)
+serviceAccount:
+  create: true
+  name: ""
+  automountServiceAccountToken: false
+  annotations: {}
+
+# Database credentials shared by MySQL and WordPress.
+# For production, set existingSecret to an existing Kubernetes Secret containing:
+# MYSQL_ROOT_PASSWORD, MYSQL_DATABASE, MYSQL_USER, MYSQL_PASSWORD,
+# WORDPRESS_DB_NAME, WORDPRESS_DB_USER, WORDPRESS_DB_PASSWORD
+database:
+  existingSecret: ""
+  rootPassword: "wordpress_password"
+  name: "wordpress"
+  user: "wordpress_user"
+  password: "wordpress_password"
+
+mysql:
+  replicas: 1
+  strategyType: Recreate
+  image:
+    repository: mysql
+    tag: "8.0"
+    pullPolicy: IfNotPresent
+  containerPort: 3306
+  service:
+    type: ClusterIP
+    port: 3306
+    targetPort: 3306
+    protocol: TCP
+  persistence:
+    enabled: true
+    accessMode: ReadWriteOnce
+    # Leave empty ("") to use the cluster's default StorageClass.
+    # Set to "-" to disable dynamic provisioning (storageClassName: "").
+    storageClassName: ""
+    size: 1Gi
+    mountPath: /var/lib/mysql
+    annotations: {}
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 1Gi
+  probes:
+    startup:
+      initialDelaySeconds: 10
+      periodSeconds: 5
+      timeoutSeconds: 3
+      failureThreshold: 30
+    readiness:
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 3
+      failureThreshold: 3
+    liveness:
+      initialDelaySeconds: 15
+      periodSeconds: 20
+      timeoutSeconds: 3
+      failureThreshold: 3
+  podAnnotations: {}
+  podSecurityContext: {}
+  securityContext: {}
+  extraEnv: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+wordpress:
+  replicas: 1
+  strategyType: Recreate
+  image:
+    repository: wordpress
+    tag: "6-apache"
+    pullPolicy: IfNotPresent
+  containerPort: 80
+  # Wait for MySQL service TCP port before starting WordPress
+  initWaitForDb:
+    enabled: true
+    image:
+      repository: busybox
+      tag: "1.36"
+      pullPolicy: IfNotPresent
+  # Non-sensitive runtime configuration stored in a ConfigMap
+  config:
+    tablePrefix: "wp_"
+    debug: false
+  service:
+    type: ClusterIP
+    port: 80
+    targetPort: 80
+    protocol: TCP
+  persistence:
+    enabled: true
+    accessMode: ReadWriteOnce
+    # Leave empty ("") to use the cluster's default StorageClass.
+    # Set to "-" to disable dynamic provisioning (storageClassName: "").
+    storageClassName: ""
+    size: 1Gi
+    mountPath: /var/www/html
+    annotations: {}
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  probes:
+    startup:
+      initialDelaySeconds: 10
+      periodSeconds: 5
+      timeoutSeconds: 3
+      failureThreshold: 24
+    readiness:
+      path: /
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    liveness:
+      initialDelaySeconds: 15
+      periodSeconds: 20
+      timeoutSeconds: 5
+      failureThreshold: 3
+  podAnnotations: {}
+  podSecurityContext: {}
+  securityContext: {}
+  extraEnv: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    # Allow larger WordPress media/plugin uploads through NGINX Ingress
+    nginx.ingress.kubernetes.io/proxy-body-size: "64m"
+  host: wordpress.local
+  path: /
+  pathType: Prefix
+  tls: []
+  # Example TLS configuration:
+  # tls:
+  #   - secretName: wordpress-tls
+  #     hosts:
+  #       - wordpress.local

@@ -1,0 +1,133 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "wp-chart.resourceName" (dict "release" .Release.Name "suffix" "wordpress") }}
+  labels:
+    {{- include "wp-chart.labels" . | nindent 4 }}
+    app.kubernetes.io/component: frontend
+    tier: frontend
+spec:
+  replicas: {{ .Values.wordpress.replicas }}
+  selector:
+    matchLabels:
+      {{- include "wp-chart.wordpressSelectorLabels" . | nindent 6 }}
+  strategy:
+    type: {{ .Values.wordpress.strategyType }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- if not .Values.database.existingSecret }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- end }}
+        {{- with .Values.wordpress.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "wp-chart.wordpressSelectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: frontend
+    spec:
+      serviceAccountName: {{ include "wp-chart.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+      {{- with .Values.wordpress.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.wordpress.initWaitForDb.enabled }}
+      initContainers:
+        - name: wait-for-mysql
+          image: "{{ .Values.wordpress.initWaitForDb.image.repository }}:{{ .Values.wordpress.initWaitForDb.image.tag }}"
+          imagePullPolicy: {{ .Values.wordpress.initWaitForDb.image.pullPolicy }}
+          command:
+            - sh
+            - -c
+            - |
+              until nc -z {{ include "wp-chart.resourceName" (dict "release" .Release.Name "suffix" "mysql-service") }} {{ .Values.mysql.service.port }}; do
+                echo "Waiting for MySQL..."
+                sleep 2
+              done
+      {{- end }}
+      containers:
+        - name: wordpress
+          image: "{{ .Values.wordpress.image.repository }}:{{ .Values.wordpress.image.tag }}"
+          imagePullPolicy: {{ .Values.wordpress.image.pullPolicy }}
+          {{- with .Values.wordpress.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - containerPort: {{ .Values.wordpress.containerPort }}
+              name: wordpress
+          envFrom:
+            - configMapRef:
+                name: {{ include "wp-chart.resourceName" (dict "release" .Release.Name "suffix" "wordpress-config") }}
+          env:
+            - name: WORDPRESS_DB_HOST
+              value: "{{ include "wp-chart.resourceName" (dict "release" .Release.Name "suffix" "mysql-service") }}:{{ .Values.mysql.service.port }}"
+            - name: WORDPRESS_DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "wp-chart.secretName" . }}
+                  key: WORDPRESS_DB_NAME
+            - name: WORDPRESS_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "wp-chart.secretName" . }}
+                  key: WORDPRESS_DB_USER
+            - name: WORDPRESS_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "wp-chart.secretName" . }}
+                  key: WORDPRESS_DB_PASSWORD
+            {{- with .Values.wordpress.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          volumeMounts:
+            - name: wordpress-persistent-storage
+              mountPath: {{ .Values.wordpress.persistence.mountPath }}
+          startupProbe:
+            tcpSocket:
+              port: {{ .Values.wordpress.containerPort }}
+            initialDelaySeconds: {{ .Values.wordpress.probes.startup.initialDelaySeconds }}
+            periodSeconds: {{ .Values.wordpress.probes.startup.periodSeconds }}
+            timeoutSeconds: {{ .Values.wordpress.probes.startup.timeoutSeconds }}
+            failureThreshold: {{ .Values.wordpress.probes.startup.failureThreshold }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.wordpress.probes.readiness.path }}
+              port: {{ .Values.wordpress.containerPort }}
+            initialDelaySeconds: {{ .Values.wordpress.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.wordpress.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.wordpress.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.wordpress.probes.readiness.failureThreshold }}
+          livenessProbe:
+            tcpSocket:
+              port: {{ .Values.wordpress.containerPort }}
+            initialDelaySeconds: {{ .Values.wordpress.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.wordpress.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.wordpress.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.wordpress.probes.liveness.failureThreshold }}
+          {{- with .Values.wordpress.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: wordpress-persistent-storage
+          {{- if .Values.wordpress.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "wp-chart.resourceName" (dict "release" .Release.Name "suffix" "wordpress-pvc") }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+      {{- with .Values.wordpress.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.wordpress.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.wordpress.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
